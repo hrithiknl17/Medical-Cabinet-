@@ -38,7 +38,7 @@ export interface Prescription {
   date: string;
   doctorName: string;
   medicines: PrescriptionMedicine[];
-  image?: string;
+  images?: string[]; // Multiple images support
 }
 
 export interface MedicalRecord {
@@ -50,7 +50,18 @@ export interface MedicalRecord {
   diagnosis: string;
   notes: string;
   followUpDate?: string;
-  image?: string;
+  images?: string[]; // Multiple images support
+}
+
+export interface DosageSchedule {
+  id: string;
+  memberId: string;
+  medicineId: string;
+  medicineName: string; // Cache name for easier display
+  time: string; // "HH:MM" 24h format
+  dosage: string; // "1 tablet"
+  days: string[]; // ["Mon", "Tue"] etc. or "Daily"
+  active: boolean;
 }
 
 export interface ChatMessage {
@@ -60,7 +71,7 @@ export interface ChatMessage {
   timestamp: number;
 }
 
-export type View = 'cabinet' | 'chat' | 'prescriptions' | 'records' | 'timeline' | 'animator' | 'family' | 'profile' | 'login' | 'edit-profile';
+export type View = 'cabinet' | 'chat' | 'prescriptions' | 'records' | 'timeline' | 'animator' | 'family' | 'profile' | 'login' | 'edit-profile' | 'schedule';
 
 export enum ExpiryStatus {
   EXPIRED = 'expired',

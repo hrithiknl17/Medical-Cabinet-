@@ -1,6 +1,8 @@
 
 import React, { useState } from 'react';
 import { FamilyMember, Medicine, Prescription, MedicalRecord } from '../types';
+import { auth } from '../firebaseConfig';
+import { addMemberToFirestore, deleteMemberFromFirestore } from '../firestoreService';
 
 interface FamilyHubProps {
   members: FamilyMember[];
@@ -20,24 +22,47 @@ const FamilyHub: React.FC<FamilyHubProps> = ({ members, setMembers, medicines, p
 
   const colors = ['blue', 'indigo', 'purple', 'pink', 'red', 'orange', 'green', 'teal'];
 
-  const addMember = () => {
+  const addMember = async () => {
     if (!formData.name) return;
-    const newMember: FamilyMember = {
-      ...formData,
-      id: `member_${Date.now()}`
-    };
-    setMembers(prev => [...prev, newMember]);
-    setIsAddModalOpen(false);
-    setFormData({ name: '', relation: 'Family', color: 'blue' });
+
+    // Optimistic / Local update for ID? No, wait for Firestore ID is better or temporary ID.
+    // Using simple approach: Wait for Firestore.
+
+    if (!auth.currentUser) {
+      alert("You must be logged in to add members.");
+      return;
+    }
+
+    try {
+      const newMemberBase: FamilyMember = {
+        ...formData,
+        id: `temp_${Date.now()}` // Will be overwritten
+      };
+
+      const savedMember = await addMemberToFirestore(auth.currentUser.uid, newMemberBase);
+      setMembers(prev => [...prev, savedMember]);
+
+      setIsAddModalOpen(false);
+      setFormData({ name: '', relation: 'Family', color: 'blue' });
+    } catch (e) {
+      console.error("Error adding member:", e);
+      alert("Failed to save family member.");
+    }
   };
 
-  const deleteMember = (id: string) => {
-    if (id === 'me') {
+  const deleteMember = async (id: string) => {
+    if (id === 'me' || members.find(m => m.id === id)?.id === 'me') { // Check if it is the 'me' profile
       alert("You cannot delete your own profile.");
       return;
     }
+
     if (confirm("Delete this profile? All tagged records will remain in the shared pool.")) {
-      setMembers(prev => prev.filter(m => m.id !== id));
+      try {
+        await deleteMemberFromFirestore(id);
+        setMembers(prev => prev.filter(m => m.id !== id));
+      } catch (e) {
+        alert("Failed to delete member.");
+      }
     }
   };
 
@@ -48,7 +73,7 @@ const FamilyHub: React.FC<FamilyHubProps> = ({ members, setMembers, medicines, p
           <h2 className="text-3xl font-bold text-gray-800">Family Health Circle</h2>
           <p className="text-gray-500 mt-1">Manage profiles for everyone in your household.</p>
         </div>
-        <button 
+        <button
           onClick={() => setIsAddModalOpen(true)}
           className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-xl font-bold transition-all shadow-lg flex items-center gap-2"
         >
@@ -64,6 +89,7 @@ const FamilyHub: React.FC<FamilyHubProps> = ({ members, setMembers, medicines, p
           const medCount = medicines.filter(m => m.memberId === member.id).length;
           const presCount = prescriptions.filter(p => p.memberId === member.id).length;
           const recCount = records.filter(r => r.memberId === member.id).length;
+          const isMe = member.id === 'me' || member.name === 'Me'; // Check based on ID or name convention if ID is from Firestore
 
           return (
             <div key={member.id} className="bg-white/90 backdrop-blur-sm rounded-2xl shadow-sm border border-white/50 overflow-hidden hover:shadow-lg transition-all">
@@ -77,7 +103,7 @@ const FamilyHub: React.FC<FamilyHubProps> = ({ members, setMembers, medicines, p
                     <h3 className="text-xl font-bold text-gray-800">{member.name}</h3>
                     <p className="text-sm font-medium text-gray-500">{member.relation}</p>
                   </div>
-                  {member.id !== 'me' && (
+                  {!isMe && (
                     <button onClick={() => deleteMember(member.id)} className="ml-auto text-gray-300 hover:text-red-500 transition-colors">
                       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -120,22 +146,22 @@ const FamilyHub: React.FC<FamilyHubProps> = ({ members, setMembers, medicines, p
             <div className="p-6 space-y-4">
               <div>
                 <label className="text-xs font-bold text-gray-400 uppercase tracking-widest block mb-1">Full Name</label>
-                <input 
-                  type="text" 
-                  className="w-full p-3 border rounded-xl outline-none focus:ring-2 focus:ring-blue-500" 
+                <input
+                  type="text"
+                  className="w-full p-3 border rounded-xl outline-none focus:ring-2 focus:ring-blue-500"
                   placeholder="e.g., Mom"
                   value={formData.name}
-                  onChange={e => setFormData({...formData, name: e.target.value})}
+                  onChange={e => setFormData({ ...formData, name: e.target.value })}
                 />
               </div>
               <div>
                 <label className="text-xs font-bold text-gray-400 uppercase tracking-widest block mb-1">Relation</label>
-                <input 
-                  type="text" 
-                  className="w-full p-3 border rounded-xl outline-none focus:ring-2 focus:ring-blue-500" 
+                <input
+                  type="text"
+                  className="w-full p-3 border rounded-xl outline-none focus:ring-2 focus:ring-blue-500"
                   placeholder="e.g., Father, Sister, Kid"
                   value={formData.relation}
-                  onChange={e => setFormData({...formData, relation: e.target.value})}
+                  onChange={e => setFormData({ ...formData, relation: e.target.value })}
                 />
               </div>
               <div>
@@ -144,13 +170,13 @@ const FamilyHub: React.FC<FamilyHubProps> = ({ members, setMembers, medicines, p
                   {colors.map(c => (
                     <button
                       key={c}
-                      onClick={() => setFormData({...formData, color: c})}
+                      onClick={() => setFormData({ ...formData, color: c })}
                       className={`w-8 h-8 rounded-full bg-${c}-500 border-4 transition-all ${formData.color === c ? 'border-gray-800 scale-110' : 'border-transparent'}`}
                     />
                   ))}
                 </div>
               </div>
-              <button 
+              <button
                 onClick={addMember}
                 className="w-full bg-blue-600 text-white py-4 rounded-xl font-bold shadow-lg hover:bg-blue-700 transition-all mt-4"
               >

@@ -25,6 +25,15 @@ HealTrack Pro is a comprehensive **Family Health Management System** built to he
 - **Intelligent Analysis**: Upload a medical report, and Gemini AI analyzes it to extract the diagnosis, doctor's name, and key notes.
 - **Cloud-Backed**: All images are uploaded to Cloudinary for instant access on any device.
 
+### 📅 Daily Pill Schedule [NEW]
+- **Time-Based Reminders**: Assign medicines to family members at specific times.
+- **Dosage Tracking**: Specify dosage (e.g., "1 Tablet") and frequency.
+- **Visual View**: Dedicated timeline view to manage daily medication intake.
+
+### 🛒 Smart Restock [NEW]
+- **Low Stock Alerts**: Automatically detects when medicines are running low (< 5 units).
+- **Direct Buying Links**: Provides one-click search links to **Netmeds**, **Apollo Pharmacy**, and **Pharmeasy** for the specific medicine.
+
 ### 👨‍👩‍👧‍👦 Family Management
 - Manage health profiles for multiple family members.
 - Assign medicines and records to specific individuals.

@@ -17,27 +17,29 @@ const MedicalRecords: React.FC<MedicalRecordsProps> = ({ records, setRecords, me
   const [isScanning, setIsScanning] = useState(false);
   const [zoomedImage, setZoomedImage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const generateId = () => `rec_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
 
     setIsScanning(true);
 
     try {
-      // Start Cloudinary upload immediately
-      const uploadPromise = uploadToCloudinary(file);
+      // Upload all
+      const uploadPromises = files.map(f => uploadToCloudinary(f));
+      const uploadedUrls = await Promise.all(uploadPromises);
 
+      // Scan first
+      const firstFile = files[0];
       const reader = new FileReader();
+
       reader.onloadend = async () => {
         const base64 = (reader.result as string).split(',')[1];
         try {
-          const [imageUrl, result] = await Promise.all([
-            uploadPromise,
-            scanMedicalRecordImage(base64)
-          ]);
+          const result = await scanMedicalRecordImage(base64);
 
           if (auth.currentUser) {
             const newRecordBase: MedicalRecord = {
@@ -48,21 +50,21 @@ const MedicalRecords: React.FC<MedicalRecordsProps> = ({ records, setRecords, me
               hospitalName: result.hospitalName || 'Unknown Hospital',
               diagnosis: result.diagnosis || 'Not specified',
               notes: result.notes || 'Not specified',
-              image: imageUrl, // Cloudinary URL
+              images: uploadedUrls, // Store array
             };
 
             const savedRecord = await addRecordToFirestore(auth.currentUser.uid, newRecordBase);
             setRecords(prev => [savedRecord, ...prev]);
           }
-
         } catch (err) {
           console.error("Processing error:", err);
           alert("Failed to process medical record. Please try again.");
         } finally {
           setIsScanning(false);
+          if (fileInputRef.current) fileInputRef.current.value = '';
         }
       };
-      reader.readAsDataURL(file);
+      reader.readAsDataURL(firstFile);
 
     } catch (err) {
       console.error("Upload start error:", err);
@@ -78,6 +80,7 @@ const MedicalRecords: React.FC<MedicalRecordsProps> = ({ records, setRecords, me
       try {
         await deleteRecordFromFirestore(id);
         setRecords(prev => prev.filter(r => r.id !== id));
+        setConfirmDeleteId(null);
       } catch (e) {
         alert("Failed to delete record.");
       }
@@ -119,16 +122,20 @@ const MedicalRecords: React.FC<MedicalRecordsProps> = ({ records, setRecords, me
               <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
               <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
             </svg>
-          ) : 'Add Hospital Record'}
+          ) : 'Add Hospital Record(s)'}
         </button>
-        <input type="file" ref={fileInputRef} className="hidden" accept="image/*" onChange={handleUpload} />
+        <input type="file" ref={fileInputRef} className="hidden" accept="image/*" multiple onChange={handleUpload} />
       </div>
 
       <div className="space-y-6">
         {records.map(record => {
           const owner = members.find(m => m.id === record.memberId);
+          // Handle legacy vs new structure
+          const mainImage = record.images?.[0] || (record as any).image;
+          const extraCount = (record.images?.length || 0) - 1;
+
           return (
-            <div key={record.id} className="bg-white/90 backdrop-blur-sm rounded-2xl shadow-sm border border-white/50 hover:shadow-md transition-all relative overflow-hidden">
+            <div key={record.id} className="bg-white/90 backdrop-blur-sm rounded-2xl shadow-sm border border-white/50 hover:shadow-md transition-all relative overflow-hidden group">
               <div className={`h-1 bg-${owner?.color || 'indigo'}-500`}></div>
               <div className="p-6">
                 <div className="flex flex-col md:flex-row justify-between mb-6 gap-4">
@@ -143,9 +150,16 @@ const MedicalRecords: React.FC<MedicalRecordsProps> = ({ records, setRecords, me
                     </div>
                   </div>
                   <div className="flex gap-3 items-start">
-                    {record.image && (
-                      <div className="w-full md:w-32 h-20 rounded-lg overflow-hidden border border-gray-100 cursor-zoom-in relative group/img" onClick={() => setZoomedImage(record.image || null)}>
-                        <img src={record.image} alt="Report" className="w-full h-full object-cover group-hover/img:scale-110 transition-transform" />
+                    {mainImage && (
+                      <div className="w-full md:w-32 h-20 rounded-lg overflow-hidden border border-gray-100 cursor-zoom-in relative group/img" onClick={() => setZoomedImage(mainImage)}>
+                        <img src={mainImage} alt="Report" className="w-full h-full object-cover group-hover/img:scale-110 transition-transform" />
+
+                        {extraCount > 0 && (
+                          <div className="absolute bottom-1 right-1 bg-black/60 text-white text-[10px] font-bold px-1.5 py-0.5 rounded">
+                            +{extraCount}
+                          </div>
+                        )}
+
                         <div className="absolute inset-0 bg-black/0 group-hover/img:bg-black/10 flex items-center justify-center opacity-0 group-hover/img:opacity-100 transition-all">
                           <div className="bg-white/30 p-1.5 rounded-full backdrop-blur-md">
                             <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -155,16 +169,47 @@ const MedicalRecords: React.FC<MedicalRecordsProps> = ({ records, setRecords, me
                         </div>
                       </div>
                     )}
-                    <button
-                      type="button"
-                      onClick={(e) => deleteRecord(record.id, e)}
-                      className="p-2.5 text-gray-400 hover:text-red-500 hover:bg-red-50 transition-all rounded-lg z-10"
-                      title="Delete Record"
-                    >
-                      <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
-                    </button>
+                    {confirmDeleteId === record.id ? (
+                      <div className="flex gap-2">
+                        <button
+                          onClick={(e) => deleteRecord(record.id, e)}
+                          className="text-xs bg-red-600 text-white px-3 py-1.5 rounded-lg font-bold hover:bg-red-700"
+                        >
+                          Delete
+                        </button>
+                        <button
+                          onClick={(e) => { e.stopPropagation(); setConfirmDeleteId(null); }}
+                          className="text-xs bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg font-bold hover:bg-slate-300"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={(e) => { e.stopPropagation(); setConfirmDeleteId(record.id); }}
+                        className="p-2 text-slate-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all"
+                      >
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                        </svg>
+                      </button>
+                    )}
                   </div>
                 </div>
+
+                {record.images && record.images.length > 1 && (
+                  <div className="flex gap-2 mb-4 overflow-x-auto pb-2">
+                    {record.images.map((img, i) => (
+                      <img
+                        key={i}
+                        src={img}
+                        className="w-16 h-16 rounded-md object-cover border border-gray-100 cursor-pointer hover:opacity-80 transition-opacity"
+                        onClick={() => setZoomedImage(img)}
+                      />
+                    ))}
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   <div className="p-4 bg-slate-50/50 rounded-xl border border-slate-100">
                     <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">Diagnosis</h4>

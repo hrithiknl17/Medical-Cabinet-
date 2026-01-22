@@ -508,6 +508,23 @@ const MedicineCabinet: React.FC<MedicineCabinetProps> = ({ medicines, setMedicin
                     <button type="button" onClick={() => updateQuantity(medicine.id, 1)} className="w-9 h-9 flex items-center justify-center rounded-lg bg-white border border-slate-200 shadow-sm hover:shadow-md transition-all text-gray-500 font-bold active:scale-95">+</button>
                   </div>
                 </div>
+
+                {(isLowStock || status !== ExpiryStatus.VALID) && (
+                  <div className="mt-4 pt-4 border-t border-gray-100">
+                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-tighter mb-2">Restock Online</p>
+                    <div className="flex gap-2">
+                      <a href={`https://www.netmeds.com/catalogsearch/result?q=${encodeURIComponent(medicine.name)}`} target="_blank" rel="noopener noreferrer" className="flex-1 text-center py-2 bg-green-50 text-green-700 text-xs font-bold rounded-lg hover:bg-green-100 transition-colors border border-green-200">
+                        Netmeds
+                      </a>
+                      <a href={`https://www.apollopharmacy.in/search-medicines/${encodeURIComponent(medicine.name)}`} target="_blank" rel="noopener noreferrer" className="flex-1 text-center py-2 bg-orange-50 text-orange-700 text-xs font-bold rounded-lg hover:bg-orange-100 transition-colors border border-orange-200">
+                        Apollo
+                      </a>
+                      <a href={`https://pharmeasy.in/search/all?name=${encodeURIComponent(medicine.name)}`} target="_blank" rel="noopener noreferrer" className="flex-1 text-center py-2 bg-teal-50 text-teal-700 text-xs font-bold rounded-lg hover:bg-teal-100 transition-colors border border-teal-200">
+                        Pharmeasy
+                      </a>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           );
