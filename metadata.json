@@ -1,0 +1,7 @@
+{
+  "name": "HealTrack Pro",
+  "description": "A comprehensive personal medicine cabinet and health record management app featuring AI-powered medicine scanning, symptom analysis, and timeline tracking.",
+  "requestFramePermissions": [
+    "camera"
+  ]
+}
